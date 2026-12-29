@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Super Agent 套装",
+    "description": "把自研 super agent 插件集声明为硬依赖，逐成员体检「装没装 / 激活没激活 / 有没有新版」，并按需一键修复。不做运行时编排。"
+  }
+}

@@ -1,0 +1,12 @@
+# Mount ONLY this plugin's host half.
+#
+# Member activation is deliberately NOT written here. A static patch row cannot be
+# conditional: three of the four members (im-union / progress-union / brief-sidebar)
+# are already in the profile's `dsh.profile.bundles` on a normal install, so a static
+# insert would mount each of them twice — for dsh-im-union that means two IM engines
+# driving the same accounts. Activation therefore goes through the surface the host
+# actually reads (`<profile>/package.json → dsh.profile.bundles`, array add = dedupe),
+# applied by the suite repair path, and requires a host restart to take effect.
+- insert:
+    - id: drscrewdriver-superagent
+      name: '@drscrewdriver/dsh-superagent-stack'

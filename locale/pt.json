@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Suíte Super Agent",
+    "description": "Declara o conjunto próprio de plugins super agent como dependências rígidas, verifica por membro a instalação, a ativação e a atualização, e repara a pedido. Sem orquestração em tempo de execução."
+  }
+}

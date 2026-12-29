@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Super-Agent-Suite",
+    "description": "Erklärt die eigenen Super-Agent-Plugins zu harten Abhängigkeiten, prüft je Mitglied Installation, Aktivierung und Aktualität und repariert auf Anfrage. Keine Laufzeit-Orchestrierung."
+  }
+}

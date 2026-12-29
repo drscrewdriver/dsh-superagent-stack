@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Suite Super Agent",
+    "description": "Déclare l'ensemble de plugins super agent maison comme dépendances dures, vérifie pour chaque membre l'installation, l'activation et la fraîcheur, et répare sur demande. Aucune orchestration à l'exécution."
+  }
+}

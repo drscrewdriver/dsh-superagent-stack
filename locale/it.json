@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Suite Super Agent",
+    "description": "Dichiara il set di plugin super agent interno come dipendenze obbligatorie, verifica per ogni membro installazione, attivazione e aggiornamento, e ripara su richiesta. Nessuna orchestrazione a runtime."
+  }
+}
