@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## 0.2.0 - 2026-12-29
+
+- First public release of the super agent suite manager. Declares `engines.dsh` `>=0.2.0-0 <0.5.0-0` in both manifests and publishes to the `latest` tag.
+
 ## 0.1.0-rc.1 - 2026-12-09
 
 Client half: the settings card, and the two routes it reads.
