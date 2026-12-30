@@ -1,120 +1,150 @@
-# @drscrewdriver/dsh-superagent
+# @drscrewdriver/dsh-superagent-stack
 
 **Super agent suite manager for DeepSeek Harness.** One row that declares the self-hosted
-super agent plugin set as hard dependencies, tells you *per member* whether it is installed,
-active in the running host, and up to date — and repairs the gaps on request.
+super agent plugin set, reports installed / active / up-to-date per member, previews a
+runtime-dist-tag update plan, applies it through the host package manager, rolls back from
+snapshots, and can optionally run age-gated automatic updates. It is not an agent orchestrator
+and never modifies member plugin code.
 
-It is not an orchestrator. There is no routing, no port contract, no executor: every member
-keeps its own runtime, and this plugin never touches a member's code.
+## Membership and baselines (0.2.1-0)
 
-## Membership
+| Package | Role | Dependency ceiling | Channel resolved at runtime |
+| --- | --- | --- | --- |
+| `dsh-im-union` | inbound | `^0.6.65` | `latest` (override with `perMemberChannel`) |
+| `dsh-union-taskboard` | board | `^0.16.4` | `latest` (depends on progress-union first) |
+| `dsh-brief-sidebar` | brief | `^0.9.90` | `latest` |
+| `dsh-progress-union` | progress | `^0.26.53` | `latest` |
 
-| Package | Role | Declared range |
-| --- | --- | --- |
-| `dsh-im-union` | inbound | `^0.5.13` |
-| `dsh-union-taskboard` | board | `^0.6.0` |
-| `dsh-brief-sidebar` | brief | `^0.9.32` |
-| `dsh-progress-union` | progress | `^0.11.2` |
+Pins are ceilings/baselines, not forced downgrade targets. The updater resolves each member's
+dist-tag at runtime; it only selects a version strictly newer than installed and only when the
+published `engines.dsh` accepts the current host. `next`/`beta` are not hard-coded because
+they can point below `latest`. `dsh-superagent-governance` remains opt-in via
+`includeGovernance`.
 
-`dsh-superagent-governance` is **not** a member right now. Its `engines.dsh` enumerates
-`0.2.1-rc.1 .. 0.2.1-rc.5` exactly, so the compatibility preflight refuses it on a newer
-host; declaring it would make every fresh install start red. Flip
-`includeGovernance: true` once its range is widened, and it becomes the fifth member.
-
-## Install
+## Install and upgrade
 
 ```console
-dsh plugin --profile <profile> add @drscrewdriver/dsh-superagent
+dsh plugin --profile <profile> add @drscrewdriver/dsh-superagent-stack
 ```
 
-The package depends on the members, so they arrive with it. Being installed is **not** the
-same as being active: the launcher activates a bundle only when its name is in
-`<profile>/package.json → dsh.profile.bundles`. `sa_suite_status` reports that difference
-as `enabled/restart` instead of claiming success.
+The package declares the four members as dependencies. Being installed is not the same as being
+active: the launcher boots a member only when its name is in
+`<profile>/package.json → dsh.profile.bundles`. The status report exposes that difference as
+`enabled/restart`.
 
-## Tools
+## Tools (all gated)
 
 | Tool | Default | What it does |
 | --- | --- | --- |
-| `sa_suite_status` | on | Read-only report: one row per member (installed / active / latest / action) plus `ok|warn|fail|skipped` and an `N/M ready` header. Never writes. |
-| `sa_suite_repair` | **off** | Installs a missing member, updates an outdated one, or enables an inactive one. Accepts `members: string[]` (empty = all). Off by default because writing into a profile is a decision the user should make. |
+| `sa_suite_status` | on | Read-only per-member installed / active / latest / tier / action report. |
+| `sa_suite_repair` | off | Legacy repair: install, update to the pin, or enable a member. |
+| `sa_suite_plan` | on | Read-only update plan: topology order, dist-tag target, release-age and engines gates, integrity pins, skipped reasons; attaches non-binding market hints when `DSH_MARKET_ORIGIN` is configured. |
+| `sa_suite_apply` | off | Applies a plan transactionally through the host `packageManager`. `dryRun` is still true unless explicitly set to false. |
+| `sa_suite_downgrade` | off | Explicit exact-version downgrade; crossing a major needs `allowMajor: true` (and config `allowMajor` for auto plans). |
+| `sa_suite_rollback` | off | Restore the latest or named snapshot: reinstall recorded versions and restore `dsh.profile.bundles`. |
+| `sa_suite_auto_update` | off | View/modify the persisted auto-update policy (opt-in switch, interval, release age, idle window, dryRun). |
 
-Both tools are gated: on a host without a `tools` service the row still loads and simply
-registers nothing.
+Every write is fail-closed behind its own `expose*Tool` setting. Tool and settings routes are
+registered only when the host provides those services.
+
+## Plan gates and release age
+
+- **Runtime dist-tag**: each package asks the registry for its configured tag, not a baked target.
+- **Strictly newer**: equal or older targets are skipped; a member newer than the tag is reported
+  (`INSTALLED_BEYOND_TAG`), never auto-downgraded.
+- **Release age**: default 24h. If the tag target is too fresh, the highest older eligible
+  candidate above installed is chosen; if none exists the member is skipped (`RELEASE_TOO_FRESH`).
+- **Host compatibility**: candidate `engines.dsh` must satisfy the configured/detected host
+  version; without a host version selection is refused (`HOST_VERSION_UNKNOWN`).
+- **Major changes**: off by default; require explicit authorization.
+- **Pins**: act as an upper ceiling. Installed above pin is reported as `PIN_DRIFT` only.
+- **Integrity**: default requires a registry `dist.integrity` pin. Missing/malformed pins are
+  refused before any write. Provenance absence is recorded as a tier; set
+  `verifyProvenance: true` to make it fatal.
+
+## Transaction and pure-delegation decision
+
+Package writes use the launcher's `ctx.profileContext.packageManager` and run with
+`shell: false`, array argv and a timeout. The chosen **pure-delegation** lane means the host
+package manager owns `<profile>/package.json.lock` and download integrity enforcement; the stack
+does not create a competing lock. Without a host package manager, package writes refuse with
+`DELEGATION_REQUIRED`.
+
+Phases: **proof** (source/integrity/provenance preflight) → **storage** (atomic snapshot of each
+member version and bundle list under `.dsh-superagent-stack/snapshots`) → **live** (ordered
+steps and on-disk version read-back). Any failure writes a quarantine journal
+(`.dsh-superagent-stack/transactions`), restores from the snapshot, and never reports success.
+Read-back distinguishes `DOWNGRADE_DETECTED` (below pre-operation version) from
+`RESOLVED_VERSION_MISMATCH` (below requested target). Quarantined entries can be recovered
+through `recoverQuarantined`. Source forms `file:`, `link:`, `workspace:`, local paths and URLs
+are rejected.
+
+## Automatic updates
+
+Opt-in: `allowAutoUpdate` defaults to false and issues no timer/request in that state. When on,
+the first check runs 30s after start, then every `checkIntervalMinutes`. It runs only after
+`idleWindowMinutes` without activity, applies the same release-age/engine gates, and keeps
+`dryRun: true` by default. Failures persist exponential backoff: 30m → 1h → 2h → 4h → 6h → 6h.
+Only the four eligible stack members are auto-updated; state lives in
+`.dsh-superagent-stack/auto-update.json`. Policy changes via `sa_suite_auto_update` or the
+settings surface persist in `.dsh-superagent-stack/auto-policy.json` and restart the scheduler.
+
+## Market is an optional read-only hint
+
+No market package is declared or imported. `src/market-bridge.ts` probes a supplied same-origin
+market only when `DSH_MARKET_ORIGIN` is set, reads `GET capabilities` and
+`GET updates/summary`, and maps valid stable answers to non-binding hints. Missing plugin,
+401/403, beta stability, schema drift, timeout or 5xx all degrade to registry-only. It never
+calls market write routes; npm registry remains the sole version/integrity authority.
 
 ## Settings card
 
-The browser half renders one card on this plugin's own page in the Plugins manager
-(`plugins.bundle.config`, keyed by the package name): a header with `N/M ready`, then one row per
-member - tier badge, name and role, installed version, activation, installed to latest - with a
-**Repair** button on `warn`/`fail` rows and one **Repair all** control.
-
-The card holds no state of its own. It asks the host half over two same-origin routes:
+The client half renders a card in `plugins.bundle.config` keyed by the package name: header
+`N/M ready`, member rows (tier badge, installed/activation/versions/action), and repair controls.
+Routes:
 
 | Route | Method | Answer |
 | --- | --- | --- |
 | `/dsh-superagent/status` | GET | `{ ok, report, repairEnabled }` |
 | `/dsh-superagent/repair` | POST `{ "members": [] }` | `{ ok, results, restartRequired }` |
 
-Both routes exist only while the host's web-server service is present; without it the card says
-so in one line instead of drawing an empty table that would read as all clear. The repair route
-obeys the same switch as the tool: `exposeRepairTool: false` answers 403, and the card disables
-its buttons and names the switch. A repair that changed the profile reports `restartRequired`,
-and the card repeats the restart notice - the host is never told a change took effect when it
-has not.
-## How the three verdicts are read
-
-| Verdict | Source | Why that source |
-| --- | --- | --- |
-| installed | `<profile>/node_modules/<pkg>/package.json` | The only thing that proves the code is on disk, without importing it. |
-| activated | `ctx.profileContext.startedBundles` | The live truth: what this process actually booted. Enabled-but-not-started is reported as "restart the host". |
-| enabled | `<profile>/package.json → dsh.profile.bundles` | Persisted intent; the launcher reads exactly this list, which is why repair writes exactly this list. |
-| up to date | `https://registry.npmjs.org/<pkg>/latest` | Official registry by default (npmmirror lags). Unreachable registry degrades to "unknown" in the note, never to a red row. |
-
-## Repair semantics
-
-* Package work is delegated to the invocation the launcher supplied
-  (`ctx.profileContext.packageManager`), run inside the profile directory — the same code
-  path the official CLI uses, not a private install.
-* Enabling appends to `dsh.profile.bundles` and is idempotent, so a second run changes nothing.
-* Every effective change sets `restartRequired`; nothing pretends to hot-load a bundle.
-* Repairs run sequentially: two package-manager runs against one profile would race its
-  lockfile.
+The repair route honours `exposeRepairTool` (403 when off). The host half also retains the last
+five snapshots/policy state for operational diagnostics.
 
 ## Config
 
-All fields are volatile (live-editable from the settings surface):
+All fields are volatile. Unknown keys are rejected by `resolveConfig` and named in the error.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `profileDir` | `''` | Explicit profile; empty = discover via `ctx.profileContext`, then `DSH_HOME/profiles/<DSH_PROFILE>`, then the only profile that declares bundles. |
-| `registry` / `registryUrl` | `npm` / `''` | Version-comparison source, with an endpoint override for mirrors. |
-| `probeTimeoutMs` / `cacheTtlMs` | `8000` / `300000` | Per-request deadline and answer reuse; a stalled registry degrades, it never hangs the check. |
-| `members` | `[]` | Extra member names, appended after the built-in four. An unknown name becomes a red row. |
-| `includeGovernance` | `false` | Re-add the governance preset as a fifth member. |
-| `exposeStatusTool` / `exposeRepairTool` | `true` / `false` | Tool exposure. |
+| `profileDir` | `''` | Explicit profile; otherwise discover via context / DSH_HOME. |
+| `registry` / `registryUrl` | `npm` / `''` | Primary registry (npmmirror is automatic fallback); optional endpoint override. |
+| `hostVersion` | `''` | Host version for engines gates; empty also checks `DSH_HOST_VERSION`/context. Unknown refuses guesses. |
+| `probeTimeoutMs` / `cacheTtlMs` | `8000` / `300000` | Registry deadline and cache TTL; failures cache at most 15s. |
+| `members` / `includeGovernance` | `[]` / `false` | Extra observable names and opt-in governance member. |
+| `exposeStatusTool` / `exposePlanTool` | `true` / `true` | Read-only tools. |
+| `exposeRepairTool` / `exposeApplyTool` / `exposeDowngradeTool` / `exposeRollbackTool` / `exposeAutoUpdateTool` | `false` | Write gates. |
 | `installTimeoutMs` | `180000` | One package-manager run's deadline. |
+| `allowAutoUpdate` / `checkIntervalMinutes` | `false` / `1440` | Opt-in scheduler and interval (1–1440). |
+| `minimumReleaseAgeHours` / `idleWindowMinutes` | `24` / `5` | Release-age guard and idle gate. |
+| `dryRun` / `allowMajor` | `true` / `false` | Safe apply default and major-change authorization. |
+| `perMemberChannel` / `perMemberPin` | `{}` / `{}` | Runtime dist-tag per member and optional exact upper ceiling. |
+| `requireIntegrity` / `verifyProvenance` | `true` / `false` | Registry integrity pin required; provenance absence fatal only when true. |
 
 ## Development
 
 ```console
-npm run typecheck   # tsc --noEmit
-npm run build       # src/ -> lib/
-npm test            # node --test test/*.test.mjs
-npm run verify      # build + test
+npm run typecheck
+npm run build
+npm test
+npm run verify
 ```
 
-Layout: `src/index.ts` (entry + wiring), `src/suite.ts` (tier rules, pure), `src/profile.ts`
-(manifest + installed reads, no host imports), `src/registry.ts` (cached, deadline-bounded
-probe), `src/repair.ts` (package-manager + bundle enable), `src/tools.ts` (definitions),
-`src/members.ts` (membership), `src/versions.ts` (SemVer subset), `src/config.ts` (schema),
-`src/routes.ts` (the card's two routes), `src/client/index.ts` (the card bundle).
-
-## Roadmap
-
-* **Real-machine smoke** — install the suite into a profile, open the card, repair a member,
-  restart, and confirm the row turns `ok`.
-* **Governance re-admission** — once `dsh-superagent-governance` widens `engines.dsh`.
+Layout: `src/index.ts` (wiring), `members.ts`, `versions.ts`, `registry.ts`, `plan.ts`,
+`snapshot.ts`, `transaction.ts`, `repair.ts`, `autoUpdate.ts`, `market-bridge.ts`, `log.ts`,
+`config.ts`, `tools.ts`, `routes.ts`, `client/index.ts`. Tests cover registry resolution,
+planner gates, snapshots/transactions/rollback/recovery, redaction, scheduler backoff, market
+degradation, tool gates and the card bundle.
 
 ## License
 

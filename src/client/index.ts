@@ -56,6 +56,14 @@
       noteWarn: 'dsh-sa-note-warn',
       error: 'dsh-sa-error',
       empty: 'dsh-sa-empty',
+      settings: 'dsh-sa-settings',
+      section: 'dsh-sa-section',
+      sectionTitle: 'dsh-sa-section-title',
+      grid: 'dsh-sa-grid',
+      label: 'dsh-sa-label',
+      input: 'dsh-sa-input',
+      inline: 'dsh-sa-inline',
+      history: 'dsh-sa-history',
     }
 
     /**
@@ -91,6 +99,14 @@
       '.dsh-sa-note-warn{font-size:12px;color:color-mix(in srgb,currentColor 45%,#e08a00 55%)}',
       '.dsh-sa-error{font-size:12px;color:color-mix(in srgb,currentColor 40%,#e03131 60%)}',
       '.dsh-sa-empty{opacity:.7}',
+      '.dsh-sa-settings{display:flex;flex-direction:column;gap:14px;padding-top:12px;border-top:1px solid color-mix(in srgb,currentColor 14%,transparent)}',
+      '.dsh-sa-section{display:flex;flex-direction:column;gap:8px}',
+      '.dsh-sa-section-title{font-size:12px;font-weight:600;opacity:.8}',
+      '.dsh-sa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;align-items:end}',
+      '.dsh-sa-label{display:flex;flex-direction:column;gap:2px;font-size:11px;opacity:.78}',
+      '.dsh-sa-input{font:inherit;font-size:12px;width:100%;box-sizing:border-box;padding:3px 6px;border-radius:5px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);background:transparent;color:inherit}',
+      '.dsh-sa-inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      '.dsh-sa-history{display:flex;flex-direction:column;gap:4px;font-size:12px}',
     ].join('\n')
 
     /** Card copy in every shipped host language; `en` is the fallback for an unknown tag. */
@@ -106,6 +122,25 @@
       es: { title: 'Suite Super Agent', loading: 'Comprobando los miembros de la suite…', unavailable: 'El host aún no expone las rutas de la suite. Reinicia el host tras instalarlo y vuelve a abrir esta página.', error: 'Falló la comprobación de estado', summary: 'Listos {ok}/{total} · avisos {warn} · fallos {fail}', 'col.member': 'Miembro', 'col.installed': 'Instalado', 'col.activated': 'Activado', 'col.version': 'Versión', 'col.action': 'Acción', 'state.yes': 'sí', 'state.no': 'no', 'state.current': 'al día', 'state.outdated': 'actualización disponible', 'state.unknown': 'desconocido', 'act.repair': 'Reparar', 'act.repairAll': 'Reparar todo', 'act.repairing': 'Reparando…', 'note.restart': 'Una reparación modificó el perfil. Reinicia el host para que surta efecto.', 'note.disabled': 'La reparación está desactivada. Activa exposeRepairTool en la configuración del plugin.', 'note.repaired': 'Última reparación', 'note.profile': 'Perfil' },
       pt: { title: 'Suíte Super Agent', loading: 'Verificando os membros da suíte…', unavailable: 'O host ainda não expõe as rotas da suíte. Reinicie o host após a instalação e reabra esta página.', error: 'Falha na verificação de estado', summary: 'Prontos {ok}/{total} · avisos {warn} · falhas {fail}', 'col.member': 'Membro', 'col.installed': 'Instalado', 'col.activated': 'Ativado', 'col.version': 'Versão', 'col.action': 'Ação', 'state.yes': 'sim', 'state.no': 'não', 'state.current': 'atualizado', 'state.outdated': 'atualização disponível', 'state.unknown': 'desconhecido', 'act.repair': 'Reparar', 'act.repairAll': 'Reparar tudo', 'act.repairing': 'Reparando…', 'note.restart': 'Uma reparação alterou o perfil. Reinicie o host para aplicá-la.', 'note.disabled': 'A reparação está desativada. Ative exposeRepairTool na configuração do plugin.', 'note.repaired': 'Última reparação', 'note.profile': 'Perfil' },
     }
+
+    // Settings-panel copy is kept separately so the long legacy dictionaries stay readable.
+    const EXTRA: Record<string, Record<string, string>> = {
+      en: {
+        'set.auto': 'Auto update', 'set.enabled': 'Enabled', 'set.dryRun': 'Dry run',
+        'set.interval': 'Interval (min)', 'set.releaseAge': 'Release age (h)', 'set.idle': 'Idle (min)',
+        'set.overrides': 'Per-member overrides', 'set.channel': 'Channel', 'set.pin': 'Pin (exact)', 'set.save': 'Save', 'set.saved': 'Saved',
+        'set.rollback': 'Rollback history', 'set.none': 'No snapshots yet', 'set.rollbackRun': 'Rollback',
+        'set.rollbackOff': 'Enable exposeRollbackTool to restore snapshots from this card.',
+      },
+      zh: {
+        'set.auto': '自动更新', 'set.enabled': '启用', 'set.dryRun': '仅预演',
+        'set.interval': '间隔（分钟）', 'set.releaseAge': '发布龄（小时）', 'set.idle': '空闲窗（分钟）',
+        'set.overrides': '逐成员覆盖', 'set.channel': '通道', 'set.pin': '上限版本（精确）', 'set.save': '保存', 'set.saved': '已保存',
+        'set.rollback': '回滚历史', 'set.none': '还没有快照', 'set.rollbackRun': '回滚',
+        'set.rollbackOff': '打开 exposeRollbackTool 后才能从本卡恢复快照。',
+      },
+    }
+    for (const language of Object.keys(DICTS)) Object.assign(DICTS[language], EXTRA[language] || EXTRA.en)
 
     /** Replace {name} placeholders; an unknown placeholder stays visible instead of being dropped. */
     function format(template: string, values: Record<string, unknown>): string {
@@ -223,11 +258,35 @@
       const [state, setState] = React.useState({ phase: 'loading', report: null, repairEnabled: true, error: '' })
       const [busy, setBusy] = React.useState('')
       const [note, setNote] = React.useState('')
+      const [auto, setAuto] = React.useState(null)
+      const [override, setOverride] = React.useState(null)
+      const [snaps, setSnaps] = React.useState([])
+      const [rollbackEnabled, setRollbackEnabled] = React.useState(false)
 
       const load = React.useCallback(async () => {
         try {
           const payload = await readStatus()
           setState({ phase: 'ready', report: payload.report, repairEnabled: payload.repairEnabled !== false, error: '' })
+          const au = payload.autoUpdate
+          const policy = au !== undefined && au !== null && au.policy !== undefined ? au.policy : null
+          setAuto(policy === null ? null : {
+            allowAutoUpdate: policy.allowAutoUpdate === true,
+            dryRun: policy.dryRun !== false,
+            checkIntervalMinutes: String(policy.checkIntervalMinutes === undefined ? 1440 : policy.checkIntervalMinutes),
+            minimumReleaseAgeHours: String(policy.minimumReleaseAgeHours === undefined ? 24 : policy.minimumReleaseAgeHours),
+            idleWindowMinutes: String(policy.idleWindowMinutes === undefined ? 5 : policy.idleWindowMinutes),
+          })
+          const ov = payload.overrides
+          const channels: Record<string, string> = {}
+          const pins: Record<string, string> = {}
+          for (const member of payload.report.members) {
+            const name = String(member.name)
+            channels[name] = ov !== undefined && ov !== null && ov.perMemberChannel !== undefined && ov.perMemberChannel[name] !== undefined ? String(ov.perMemberChannel[name]) : ''
+            pins[name] = ov !== undefined && ov !== null && ov.perMemberPin !== undefined && ov.perMemberPin[name] !== undefined ? String(ov.perMemberPin[name]) : ''
+          }
+          setOverride(ov === undefined && au === undefined ? null : { channels, pins })
+          setSnaps(au !== undefined && au !== null && Array.isArray(au.snapshots) ? au.snapshots : [])
+          setRollbackEnabled(payload.rollbackEnabled === true)
         } catch (error: any) {
           const status = error !== undefined && error !== null ? error.status : undefined
           const message = error !== undefined && error !== null && error.message !== undefined ? String(error.message) : String(error)
@@ -263,6 +322,71 @@
         }
       }, [load, t])
 
+      const saveAuto = React.useCallback(async () => {
+        if (auto === null) return
+        setBusy('auto-save')
+        setNote('')
+        try {
+          const payload = await requestJson('/auto-update', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ policy: {
+              allowAutoUpdate: auto.allowAutoUpdate === true, dryRun: auto.dryRun !== false,
+              checkIntervalMinutes: Number(auto.checkIntervalMinutes),
+              minimumReleaseAgeHours: Number(auto.minimumReleaseAgeHours),
+              idleWindowMinutes: Number(auto.idleWindowMinutes),
+            } }),
+          })
+          if (payload === undefined || payload.ok !== true) throw new Error(payload !== undefined && (payload.refused || payload.error) ? String(payload.refused || payload.error) : 'save failed')
+          setNote(t('set.saved'))
+          await load()
+        } catch (error: any) {
+          setNote(t('error') + ': ' + String(error !== undefined && error.message !== undefined ? error.message : error))
+        } finally { setBusy('') }
+      }, [auto, load, t])
+
+      const saveOverrides = React.useCallback(async () => {
+        if (override === null) return
+        setBusy('override-save')
+        setNote('')
+        try {
+          const perMemberChannel: Record<string, string> = {}
+          const perMemberPin: Record<string, string> = {}
+          for (const name of Object.keys(override.channels)) {
+            const channel = String(override.channels[name] || '').trim()
+            if (channel !== '') perMemberChannel[name] = channel
+          }
+          for (const name of Object.keys(override.pins)) {
+            const pin = String(override.pins[name] || '').trim()
+            if (pin !== '') perMemberPin[name] = pin
+          }
+          const payload = await requestJson('/overrides', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ perMemberChannel, perMemberPin }),
+          })
+          if (payload === undefined || payload.ok !== true) throw new Error(payload !== undefined && (payload.refused || payload.error) ? String(payload.refused || payload.error) : 'save failed')
+          setNote(t('set.saved'))
+          await load()
+        } catch (error: any) {
+          setNote(t('error') + ': ' + String(error !== undefined && error.message !== undefined ? error.message : error))
+        } finally { setBusy('') }
+      }, [override, load, t])
+
+      const rollback = React.useCallback(async (snapshotId: string) => {
+        setBusy('rollback:' + snapshotId)
+        setNote('')
+        try {
+          const payload = await requestJson('/rollback', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ snapshotId }),
+          })
+          if (payload === undefined || payload.ok !== true) throw new Error(payload !== undefined && payload.error !== undefined ? String(payload.error && payload.error.message ? payload.error.message : payload.error) : 'rollback failed')
+          setNote(t('set.saved'))
+          await load()
+        } catch (error: any) {
+          setNote(t('error') + ': ' + String(error !== undefined && error.message !== undefined ? error.message : error))
+        } finally { setBusy('') }
+      }, [load, t])
+
       if (state.phase === 'loading') {
         return h('div', { className: CLASS.card }, h('div', { key: 'loading', className: CLASS.empty }, t('loading')))
       }
@@ -282,6 +406,46 @@
       }
       const actionableCount = report.members.filter((member: any) => member.tier === 'warn' || member.tier === 'fail').length
       const summaryLine = format(t('summary'), { ok: summary.ok, total: summary.total, warn: summary.warn, fail: summary.fail })
+      const settingsBlocks: any[] = []
+      if (auto !== null) {
+        settingsBlocks.push(h('div', { key: 'auto', className: CLASS.section }, [
+          h('div', { key: 't', className: CLASS.sectionTitle }, t('set.auto')),
+          h('div', { key: 'g', className: CLASS.grid }, [
+            h('label', { key: 'en', className: CLASS.label }, [t('set.enabled'), h('input', { key: 'i', type: 'checkbox', checked: auto.allowAutoUpdate === true, disabled: busy !== '', onChange: (e: any) => setAuto({ ...auto, allowAutoUpdate: e.target.checked === true }) })]),
+            h('label', { key: 'dr', className: CLASS.label }, [t('set.dryRun'), h('input', { key: 'i', type: 'checkbox', checked: auto.dryRun !== false, disabled: busy !== '', onChange: (e: any) => setAuto({ ...auto, dryRun: e.target.checked === true }) })]),
+            h('label', { key: 'iv', className: CLASS.label }, [t('set.interval'), h('input', { key: 'i', className: CLASS.input, type: 'number', min: 1, max: 1440, value: auto.checkIntervalMinutes, disabled: busy !== '', onChange: (e: any) => setAuto({ ...auto, checkIntervalMinutes: e.target.value }) })]),
+            h('label', { key: 'ra', className: CLASS.label }, [t('set.releaseAge'), h('input', { key: 'i', className: CLASS.input, type: 'number', min: 0, max: 8760, value: auto.minimumReleaseAgeHours, disabled: busy !== '', onChange: (e: any) => setAuto({ ...auto, minimumReleaseAgeHours: e.target.value }) })]),
+            h('label', { key: 'id', className: CLASS.label }, [t('set.idle'), h('input', { key: 'i', className: CLASS.input, type: 'number', min: 1, max: 1440, value: auto.idleWindowMinutes, disabled: busy !== '', onChange: (e: any) => setAuto({ ...auto, idleWindowMinutes: e.target.value }) })]),
+          ]),
+          h('div', { key: 'a', className: CLASS.inline }, [h('button', { key: 'b', type: 'button', className: CLASS.btn, disabled: busy !== '', onClick: saveAuto }, t('set.save'))]),
+        ]))
+      }
+      if (override !== null) {
+        const overrideRows: any[] = []
+        for (const member of report.members) {
+          const name = String(member.name)
+          overrideRows.push(h('div', { key: name, className: CLASS.grid }, [
+            h('div', { key: 'n', className: CLASS.label }, name),
+            h('label', { key: 'c', className: CLASS.label }, [t('set.channel'), h('input', { key: 'i', className: CLASS.input, type: 'text', value: override.channels[name] || '', disabled: busy !== '', onChange: (e: any) => setOverride({ ...override, channels: { ...override.channels, [name]: e.target.value } }) })]),
+            h('label', { key: 'p', className: CLASS.label }, [t('set.pin'), h('input', { key: 'i', className: CLASS.input, type: 'text', value: override.pins[name] || '', disabled: busy !== '', onChange: (e: any) => setOverride({ ...override, pins: { ...override.pins, [name]: e.target.value } }) })]),
+          ]))
+        }
+        settingsBlocks.push(h('div', { key: 'override', className: CLASS.section }, [
+          h('div', { key: 't', className: CLASS.sectionTitle }, t('set.overrides')),
+          ...overrideRows,
+          h('div', { key: 'a', className: CLASS.inline }, [h('button', { key: 'b', type: 'button', className: CLASS.btn, disabled: busy !== '', onClick: saveOverrides }, t('set.save'))]),
+        ]))
+      }
+      settingsBlocks.push(h('div', { key: 'history', className: CLASS.section }, [
+        h('div', { key: 't', className: CLASS.sectionTitle }, t('set.rollback')),
+        snaps.length === 0
+          ? h('div', { key: 'none', className: CLASS.note }, t('set.none'))
+          : h('div', { key: 'list', className: CLASS.history }, snaps.map((snapshot: any) => h('div', { key: String(snapshot.id), className: CLASS.inline }, [
+            h('span', { key: 'l' }, String(snapshot.id) + ' · ' + String(snapshot.createdAt)),
+            rollbackEnabled ? h('button', { key: 'r', type: 'button', className: CLASS.btn, disabled: busy !== '', onClick: () => { rollback(String(snapshot.id)) } }, t('set.rollbackRun')) : null,
+          ]))),
+        rollbackEnabled ? null : h('div', { key: 'off', className: CLASS.note }, t('set.rollbackOff')),
+      ]))
 
       return h('div', { className: CLASS.card }, [
         h('div', { key: 'head', className: CLASS.head }, [
@@ -303,6 +467,7 @@
             onClick: () => { repair([]) },
           }, busy === 'all' ? t('act.repairing') : t('act.repairAll')),
         ]),
+        settingsBlocks.length === 0 ? null : h('div', { key: 'settings', className: CLASS.settings }, settingsBlocks),
       ])
     }
 

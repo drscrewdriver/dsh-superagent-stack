@@ -7,6 +7,7 @@ test('resolveConfig fills every documented default', () => {
   assert.deepEqual(resolveConfig(undefined), {
     profileDir: '',
     registry: 'npm',
+    hostVersion: '',
     registryUrl: '',
     probeTimeoutMs: 8000,
     cacheTtlMs: 300000,
@@ -15,7 +16,22 @@ test('resolveConfig fills every documented default', () => {
     includeGovernance: false,
     exposeStatusTool: true,
     exposeRepairTool: false,
+    exposePlanTool: true,
+    exposeApplyTool: false,
+    exposeDowngradeTool: false,
+    exposeRollbackTool: false,
+    exposeAutoUpdateTool: false,
     installTimeoutMs: 180000,
+    allowAutoUpdate: false,
+    checkIntervalMinutes: 1440,
+    minimumReleaseAgeHours: 24,
+    idleWindowMinutes: 5,
+    dryRun: true,
+    allowMajor: false,
+    perMemberChannel: {},
+    perMemberPin: {},
+    requireIntegrity: true,
+    verifyProvenance: false,
   })
 })
 
@@ -24,10 +40,8 @@ test('the config schema enforces enums and numeric bounds at mount', () => {
   assert.throws(() => Config({ probeTimeoutMs: 10 }), /probeTimeoutMs/)
 })
 
-test('unknown keys are ignored by resolveConfig, so a typo cannot switch a feature on', () => {
-  const resolved = resolveConfig({ exposeRepairToolTypo: true })
-  assert.equal(resolved.exposeRepairTool, false)
-  assert.equal('exposeRepairToolTypo' in resolved, false)
+test('unknown keys are rejected by name, so a typo cannot silently switch a feature on', () => {
+  assert.throws(() => resolveConfig({ exposeRepairToolTypo: true }), /unknown config key: exposeRepairToolTypo/)
 })
 
 test('resolveConfig copies the member array instead of aliasing it', () => {

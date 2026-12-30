@@ -1,57 +1,54 @@
 /**
- * Config for the superagent suite manager.
+ * Config for the super-agent stack manager.
  *
- * Every leaf carries `.volatile()`: the host builds the settings form from per-leaf
- * volatile markers (a whole-object volatile renders an empty panel) and re-injects the
- * live value into `apply`.
- *
- * Validation scope, stated precisely because the difference is easy to overclaim: enums and
- * numeric bounds are enforced (mounting `registry: 'bad'` throws with the offending path),
- * while unknown keys are *preserved* by schemastery and then ignored by `resolveConfig`.
- * A typo therefore degrades to a default value instead of a crash — acceptable because the
- * effective config is always visible in `sa_suite_status` output, and a lost
- * `exposeRepairTool` means repair stays off rather than silently on.
- *
- * Defaults here must equal the defaults in `resolveConfig` (`src/index.ts`); a mismatch
- * would make the settings card show one value while the code uses another.
+ * Every leaf carries .volatile() so the host's settings form can render and hot-reload it.
+ * Validation: enums/numeric bounds are enforced by schemastery; unknown keys are rejected by
+ * resolveConfig with the offending key named (a typo must never silently switch a feature off).
  */
 import z from '@deepseek-ai/schemastery'
 
 export const Config = z.object({
-  /** Explicit profile directory. Empty = discover it (ctx.profileContext → DSH_HOME, then the only profile with a bundle list). */
+  /** Explicit profile directory. Empty = discover it (ctx.profileContext → DSH_HOME). */
   profileDir: z.string().default('').volatile(),
-  /** Registry used for the up-to-date probe. npmmirror lags behind npm, so npm stays the default. */
+  /** Primary registry. npmmirror is always the fallback when npm fails. */
   registry: z.union(['npm', 'npmmirror']).default('npm').volatile(),
-  /** Override the registry endpoint (air-gapped / corporate mirrors). Empty = the provider default. */
+  /** DSH host version used by engines.dsh gates. Empty = explicit runtime detection; unknown skips auto-selection. */
+  hostVersion: z.string().default('').volatile(),
   registryUrl: z.string().default('').volatile(),
-  /** Per-request timeout for the registry probe. A slow registry must degrade to "unknown", never hang the check. */
   probeTimeoutMs: z.number().step(1000).min(1000).default(8000).volatile(),
-  /** How long a registry answer is reused. Keeps the check from hammering npm on every call. */
   cacheTtlMs: z.number().step(1000).min(0).default(300000).volatile(),
-  /**
-   * Members that take part in the health check, in display order after the built-in four.
-   * Names are npm package names; an unknown name becomes a red row, never a silent drop.
-   */
   members: z.array(z.string()).default([]).volatile(),
-  /** Run the repair path automatically when the health check finds a `fail` member. Off by default: installing into a profile is a real, restart-requiring change. */
   autoRepair: z.boolean().default(false).volatile(),
-  /**
-   * Whether the governance preset counts as a member. Off right now because its
-   * `engines.dsh` enumerates 0.2.1-rc.1..rc.5 exactly, so the compatibility preflight
-   * refuses it on a newer host. Turning this on re-adds it as a fifth member.
-   */
   includeGovernance: z.boolean().default(false).volatile(),
-  /** Expose the `sa_suite_status` tool. Off = zero registrations for that tool. */
   exposeStatusTool: z.boolean().default(true).volatile(),
-  /** Expose the `sa_suite_repair` tool. Off by default: a model-driven profile write is a decision the user should opt into. */
+  /** Legacy repair tool and its route. Off by default. */
   exposeRepairTool: z.boolean().default(false).volatile(),
-  /** Timeout for one package-manager run during repair. Installing a member with native deps is slow. */
+  /** Read-only plan preview tool. */
+  exposePlanTool: z.boolean().default(true).volatile(),
+  /** Transactional apply tool; dry-run still defaults to true. */
+  exposeApplyTool: z.boolean().default(false).volatile(),
+  exposeDowngradeTool: z.boolean().default(false).volatile(),
+  exposeRollbackTool: z.boolean().default(false).volatile(),
+  exposeAutoUpdateTool: z.boolean().default(false).volatile(),
   installTimeoutMs: z.number().step(1000).min(10000).default(180000).volatile(),
+  /** Automatic updates are opt-in, default off. */
+  allowAutoUpdate: z.boolean().default(false).volatile(),
+  checkIntervalMinutes: z.number().step(1).min(1).max(1440).default(1440).volatile(),
+  minimumReleaseAgeHours: z.number().step(1).min(0).max(8760).default(24).volatile(),
+  idleWindowMinutes: z.number().step(1).min(1).max(1440).default(5).volatile(),
+  /** Automatic apply defaults to a plan-only dry run. */
+  dryRun: z.boolean().default(true).volatile(),
+  allowMajor: z.boolean().default(false).volatile(),
+  perMemberChannel: z.dict(z.string()).default({}).volatile(),
+  perMemberPin: z.dict(z.string()).default({}).volatile(),
+  requireIntegrity: z.boolean().default(true).volatile(),
+  verifyProvenance: z.boolean().default(false).volatile(),
 })
 
 export type SuagentConfig = {
   profileDir: string
   registry: 'npm' | 'npmmirror'
+  hostVersion: string
   registryUrl: string
   probeTimeoutMs: number
   cacheTtlMs: number
@@ -60,5 +57,20 @@ export type SuagentConfig = {
   includeGovernance: boolean
   exposeStatusTool: boolean
   exposeRepairTool: boolean
+  exposePlanTool: boolean
+  exposeApplyTool: boolean
+  exposeDowngradeTool: boolean
+  exposeRollbackTool: boolean
+  exposeAutoUpdateTool: boolean
   installTimeoutMs: number
+  allowAutoUpdate: boolean
+  checkIntervalMinutes: number
+  minimumReleaseAgeHours: number
+  idleWindowMinutes: number
+  dryRun: boolean
+  allowMajor: boolean
+  perMemberChannel: Record<string, string>
+  perMemberPin: Record<string, string>
+  requireIntegrity: boolean
+  verifyProvenance: boolean
 }

@@ -147,6 +147,9 @@ test('the bundle registers ten locale dictionaries with identical key sets', () 
     'col.action', 'col.activated', 'col.installed', 'col.member', 'col.version',
     'error', 'loading',
     'note.disabled', 'note.profile', 'note.repaired', 'note.restart',
+    'set.auto', 'set.channel', 'set.dryRun', 'set.enabled', 'set.idle', 'set.interval', 'set.none',
+    'set.overrides', 'set.pin', 'set.releaseAge', 'set.rollback', 'set.rollbackOff', 'set.rollbackRun',
+    'set.save', 'set.saved',
     'state.current', 'state.no', 'state.outdated', 'state.unknown', 'state.yes',
     'summary', 'title', 'unavailable',
   ])

@@ -19,6 +19,15 @@ export const ROUTE_STATUS = '/dsh-superagent/status'
 /** Repair route the card posts `{ members: string[] }` to (empty array = every actionable member). */
 export const ROUTE_REPAIR = '/dsh-superagent/repair'
 
+/** Settings-card policy write route. */
+export const ROUTE_AUTO_UPDATE = '/dsh-superagent/auto-update'
+
+/** Per-member channel/pin override route. */
+export const ROUTE_OVERRIDES = '/dsh-superagent/overrides'
+
+/** Snapshot rollback route (gated by exposeRollbackTool). */
+export const ROUTE_ROLLBACK = '/dsh-superagent/rollback'
+
 /** Upper bound on the repair request body; the only accepted payload is a name list. */
 export const MAX_BODY_BYTES = 64 * 1024
 
@@ -39,6 +48,15 @@ export interface SuiteRouteDeps {
   repair: (names: readonly string[]) => Promise<RepairOutcome>
   /** Whether the repair switch allows a change right now. */
   repairEnabled: () => boolean
+  /** Optional settings-card data merged into the status answer. */
+  extraStatus?: () => Promise<Record<string, unknown>>
+  /** Persist a validated auto-update policy patch; absent = route not registered. */
+  autoUpdate?: (policy: Record<string, unknown>) => Promise<{ ok?: boolean; refused?: string; error?: string } & Record<string, unknown>>
+  /** Persist per-member runtime channel/pin overrides; absent = route not registered. */
+  setOverrides?: (input: Record<string, unknown>) => Promise<{ ok?: boolean; refused?: string; error?: string } & Record<string, unknown>>
+  /** Restore a snapshot from the settings card; absent = route not registered. */
+  rollback?: (snapshotId?: string) => Promise<unknown>
+  rollbackEnabled?: () => boolean
 }
 
 /** The two services the card reads; exported so a test can assert the exact payloads. */
@@ -46,6 +64,7 @@ export interface StatusPayload {
   readonly ok: true
   readonly report: SuiteReport
   readonly repairEnabled: boolean
+  readonly [key: string]: unknown
 }
 
 /** Minimal response face: the host hands a Node response, and tests hand a recorder. */
@@ -123,7 +142,8 @@ export function registerSuiteRoutes(server: WebServerLike, deps: SuiteRouteDeps)
         return
       }
       try {
-        const payload: StatusPayload = { ok: true, report: await deps.status(), repairEnabled: deps.repairEnabled() }
+        const extra = deps.extraStatus === undefined ? {} : await deps.extraStatus()
+        const payload: StatusPayload = { ok: true, report: await deps.status(), repairEnabled: deps.repairEnabled(), ...extra }
         sendJson(response, 200, payload)
       } catch (error) {
         sendJson(response, 500, { ok: false, error: error instanceof Error ? error.message : String(error) })
@@ -171,6 +191,70 @@ export function registerSuiteRoutes(server: WebServerLike, deps: SuiteRouteDeps)
       }
     },
   }))
+
+  if (deps.autoUpdate !== undefined) {
+    disposers.push(server.register({
+      kind: 'exact',
+      path: ROUTE_AUTO_UPDATE,
+      handler: async (rawRequest, rawResponse) => {
+        const request = rawRequest as RequestLike
+        const response = rawResponse as ResponseLike
+        if (request.method !== 'POST') { response.writeHead(405, { allow: 'POST' }); response.end(); return }
+        const contentType = String(request.headers['content-type'] ?? '').toLowerCase()
+        if (!contentType.startsWith('application/json')) { sendJson(response, 415, { ok: false, error: 'content-type must be application/json' }); return }
+        let body: unknown
+        try { body = await readJsonBody(request) } catch (error) { sendJson(response, 400, { ok: false, error: error instanceof Error ? error.message : String(error) }); return }
+        const policy = (body as { policy?: unknown } | null)?.policy
+        if (typeof policy !== 'object' || policy === null || Array.isArray(policy)) { sendJson(response, 400, { ok: false, error: 'policy must be an object' }); return }
+        try {
+          const result = await deps.autoUpdate!(policy as Record<string, unknown>)
+          sendJson(response, result.ok === false ? 400 : 200, result)
+        } catch (error) { sendJson(response, 500, { ok: false, error: error instanceof Error ? error.message : String(error) }) }
+      },
+    }))
+  }
+
+  if (deps.setOverrides !== undefined) {
+    disposers.push(server.register({
+      kind: 'exact',
+      path: ROUTE_OVERRIDES,
+      handler: async (rawRequest, rawResponse) => {
+        const request = rawRequest as RequestLike
+        const response = rawResponse as ResponseLike
+        if (request.method !== 'POST') { response.writeHead(405, { allow: 'POST' }); response.end(); return }
+        const contentType = String(request.headers['content-type'] ?? '').toLowerCase()
+        if (!contentType.startsWith('application/json')) { sendJson(response, 415, { ok: false, error: 'content-type must be application/json' }); return }
+        let body: unknown
+        try { body = await readJsonBody(request) } catch (error) { sendJson(response, 400, { ok: false, error: error instanceof Error ? error.message : String(error) }); return }
+        if (typeof body !== 'object' || body === null || Array.isArray(body)) { sendJson(response, 400, { ok: false, error: 'body must be an object' }); return }
+        try {
+          const result = await deps.setOverrides!(body as Record<string, unknown>)
+          sendJson(response, result.ok === false ? 400 : 200, result)
+        } catch (error) { sendJson(response, 500, { ok: false, error: error instanceof Error ? error.message : String(error) }) }
+      },
+    }))
+  }
+
+  if (deps.rollback !== undefined) {
+    disposers.push(server.register({
+      kind: 'exact',
+      path: ROUTE_ROLLBACK,
+      handler: async (rawRequest, rawResponse) => {
+        const request = rawRequest as RequestLike
+        const response = rawResponse as ResponseLike
+        if (request.method !== 'POST') { response.writeHead(405, { allow: 'POST' }); response.end(); return }
+        const contentType = String(request.headers['content-type'] ?? '').toLowerCase()
+        if (!contentType.startsWith('application/json')) { sendJson(response, 415, { ok: false, error: 'content-type must be application/json' }); return }
+        if (deps.rollbackEnabled !== undefined && !deps.rollbackEnabled()) { sendJson(response, 403, { ok: false, error: 'rollback is switched off (exposeRollbackTool: false)' }); return }
+        let body: unknown
+        try { body = await readJsonBody(request) } catch (error) { sendJson(response, 400, { ok: false, error: error instanceof Error ? error.message : String(error) }); return }
+        const raw = (body ?? {}) as { snapshotId?: unknown }
+        if (raw.snapshotId !== undefined && typeof raw.snapshotId !== 'string') { sendJson(response, 400, { ok: false, error: 'snapshotId must be a string' }); return }
+        try { sendJson(response, 200, await deps.rollback!(raw.snapshotId)) }
+        catch (error) { sendJson(response, 500, { ok: false, error: error instanceof Error ? error.message : String(error) }) }
+      },
+    }))
+  }
 
   return disposers
 }

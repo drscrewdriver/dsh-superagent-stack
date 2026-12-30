@@ -66,6 +66,8 @@ export function parsePackument(payload: unknown, distTag: string): LatestProbe {
   }
   const tagValue = tags[distTag]
   if (typeof tagValue !== 'string' || tagValue === '') return { error: `dist-tag ${distTag} not found in registry answer` }
+  const rawTarget = versions[tagValue]
+  if (typeof rawTarget !== 'object' || rawTarget === null) return { error: `dist-tag ${distTag} not found (target ${tagValue} missing from versions)` }
   const times = typeof doc.time === 'object' && doc.time !== null ? doc.time : {}
   const candidates: ReleaseCandidate[] = []
   for (const [version, raw] of Object.entries(versions)) {

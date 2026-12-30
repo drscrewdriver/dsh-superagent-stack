@@ -41,17 +41,30 @@ function host(config = {}, options = {}) {
   return { tools, routes, disposers }
 }
 
-test('default config registers the status tool only', () => {
-  assert.deepEqual(host().tools, ['sa_suite_status'])
+test('default config registers status and the read-only plan tool', () => {
+  assert.deepEqual(host().tools, ['sa_suite_status', 'sa_suite_plan'])
 })
 
 test('the repair tool stays unregistered until the setting enables it', () => {
-  assert.deepEqual(host({ exposeRepairTool: true }).tools, ['sa_suite_status', 'sa_suite_repair'])
-  assert.deepEqual(host({ exposeStatusTool: true, exposeRepairTool: false }).tools, ['sa_suite_status'])
+  assert.deepEqual(host({ exposeRepairTool: true }).tools, ['sa_suite_status', 'sa_suite_repair', 'sa_suite_plan'])
+  assert.deepEqual(host({ exposeStatusTool: true, exposeRepairTool: false }).tools, ['sa_suite_status', 'sa_suite_plan'])
+})
+
+test('every stack write tool stays behind its own fail-closed gate', () => {
+  const all = host({
+    exposeRepairTool: true, exposeApplyTool: true, exposeDowngradeTool: true,
+    exposeRollbackTool: true, exposeAutoUpdateTool: true,
+  }).tools
+  assert.deepEqual(all, [
+    'sa_suite_status', 'sa_suite_repair', 'sa_suite_plan', 'sa_suite_apply',
+    'sa_suite_downgrade', 'sa_suite_rollback', 'sa_suite_auto_update',
+  ])
+  assert.deepEqual(host().tools, ['sa_suite_status', 'sa_suite_plan'])
+  assert.deepEqual(host({ exposePlanTool: false }).tools, ['sa_suite_status'])
 })
 
 test('turning both off registers nothing (zero-footprint degradation)', () => {
-  assert.deepEqual(host({ exposeStatusTool: false }).tools, [])
+  assert.deepEqual(host({ exposeStatusTool: false, exposePlanTool: false }).tools, [])
 })
 
 test('a composition without the tools service loads and registers nothing', () => {
@@ -60,15 +73,18 @@ test('a composition without the tools service loads and registers nothing', () =
 
 test('the card routes are registered on a host that has a web server', () => {
   const { routes, disposers } = host()
-  assert.deepEqual(routes.map(route => route.path), ['/dsh-superagent/status', '/dsh-superagent/repair'])
+  assert.deepEqual(routes.map(route => route.path), [
+    '/dsh-superagent/status', '/dsh-superagent/repair', '/dsh-superagent/auto-update',
+    '/dsh-superagent/overrides', '/dsh-superagent/rollback',
+  ])
   assert.ok(routes.every(route => route.kind === 'exact'))
-  assert.equal(disposers.length, 2)
+  assert.equal(disposers.length, 5)
 })
 
 test('without a web server the row still loads and registers no route', () => {
   const { routes, tools } = host({}, { noWebServer: true })
   assert.deepEqual(routes, [])
-  assert.deepEqual(tools, ['sa_suite_status'])
+  assert.deepEqual(tools, ['sa_suite_status', 'sa_suite_plan'])
 })
 
 test('the repair route follows the repair switch, not the tool list', async () => {

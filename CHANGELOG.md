@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## 0.2.1-0 - 2026-12-30
+
+- Stack evolution after the 0.2.0 first release: runtime per-package dist-tag resolution with
+  npm→npmmirror fallback and single-flight caching; pure planner with release-age, engines.dsh,
+  major-change and pin-ceiling gates; atomic snapshots and transactional proof→storage→live
+  apply with on-disk read-back, quarantine and rollback recovery; explicit exact downgrade;
+  redacted bounded operation logs; opt-in auto-update scheduler with idle gate and persisted
+  30m→6h backoff; optional read-only market hints that degrade to registry-only.
+- New gated tools `sa_suite_plan`, `sa_suite_apply`, `sa_suite_downgrade`, `sa_suite_rollback`
+  and `sa_suite_auto_update` (five new, seven total including status/repair). Unknown config
+  keys now fail by name. README/README.zh describe the pure-delegation transaction lane:
+  the host package manager owns the profile lock and download integrity; the stack refuses
+  package writes without it.
+
 ## 0.2.0 - 2026-12-29
 
 - First public release of the super agent suite manager. Declares `engines.dsh` `>=0.2.0-0 <0.5.0-0` in both manifests and publishes to the `latest` tag.

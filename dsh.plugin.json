@@ -1,7 +1,7 @@
 {
   "id": "drscrewdriver-superagent",
   "name": "@drscrewdriver/dsh-superagent-stack",
-  "version": "0.2.0",
+  "version": "0.2.1-0",
   "description": {
     "en": "Super agent suite manager for DeepSeek Harness: declares the self-hosted super agent plugin set as hard dependencies, reports installed / activated / up-to-date per member, and repairs gaps on request. No runtime orchestration.",
     "zh": "DeepSeek Harness 的 super agent 套装管理器：把自研 super agent 插件集声明为硬依赖，逐成员体检「装没装 / 激活没激活 / 有没有新版」，并按需一键修复。不做运行时编排。"

@@ -30,7 +30,7 @@ export interface SuiteToolOutput {
 export interface SuiteToolDefinition {
   readonly name: string
   readonly description: string
-  readonly parameters: Record<string, { type: string; description?: string; items?: Record<string, unknown> }>
+  readonly parameters: Readonly<Record<string, unknown>>
   readonly output: SuiteToolOutput
   execute(args: unknown, exec?: { signal?: AbortSignal }): Promise<unknown>
 }
@@ -43,6 +43,18 @@ export interface SuiteToolDeps {
   repair: (names: readonly string[]) => Promise<RepairOutcome>
   /** Whether the repair tool may act; `false` makes it return a refusal instead of a change. */
   repairEnabled: () => boolean
+  /** Read-only planner preview. */
+  plan?: (args: unknown) => Promise<unknown>
+  planEnabled?: () => boolean
+  /** Transactional apply; a false write gate returns a refusal and changes nothing. */
+  apply?: (args: { dryRun?: boolean; members?: string[] }) => Promise<unknown>
+  applyEnabled?: () => boolean
+  downgrade?: (args: { member: string; version: string; allowMajor?: boolean }) => Promise<unknown>
+  downgradeEnabled?: () => boolean
+  rollback?: (args: { snapshotId?: string }) => Promise<unknown>
+  rollbackEnabled?: () => boolean
+  autoUpdate?: (args: { policy?: Record<string, unknown> }) => Promise<unknown>
+  autoUpdateEnabled?: () => boolean
 }
 
 const TIER_MARK = { ok: 'OK  ', warn: 'WARN', fail: 'FAIL', skipped: 'SKIP' } as const
@@ -234,5 +246,86 @@ export function createSuiteTools(deps: SuiteToolDeps): SuiteToolDefinition[] {
     },
   }
 
-  return [statusTool, repairTool]
+  const definitions: SuiteToolDefinition[] = [statusTool, repairTool]
+  const genericOutput: SuiteToolOutput = {
+    schema: { type: 'object', additionalProperties: true },
+    render: (_args: unknown, value: unknown) => [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
+  }
+
+  if (deps.plan !== undefined) {
+    definitions.push({
+      name: 'sa_suite_plan',
+      description: 'Preview the runtime-dist-tag update plan for the four-member stack: dependency order, release-age and engines.dsh gates, skipped members and integrity pins. Read-only.',
+      parameters: { members: { type: 'array', items: { type: 'string' }, description: 'optional subset of package names' } },
+      output: genericOutput,
+      execute: async (args: unknown) => {
+        if (deps.planEnabled !== undefined && !deps.planEnabled()) return { ok: false, refused: 'plan is disabled in settings' }
+        return deps.plan?.(args)
+      },
+    })
+  }
+  if (deps.apply !== undefined) {
+    definitions.push({
+      name: 'sa_suite_apply',
+      description: 'Apply a prepared stack plan transactionally through the host packageManager. Requires exposeApplyTool; dryRun defaults to true, so pass dryRun:false deliberately.',
+      parameters: {
+        dryRun: { type: 'boolean', description: 'default true; false performs the profile write' },
+        members: { type: 'array', items: { type: 'string' }, description: 'optional subset' },
+      },
+      output: genericOutput,
+      execute: async (args: unknown) => {
+        if (deps.applyEnabled !== undefined && !deps.applyEnabled()) return { ok: false, state: 'refused', refused: 'apply is disabled: turn on exposeApplyTool in the plugin settings' }
+        const raw = (args ?? {}) as { dryRun?: unknown; members?: unknown }
+        const members = Array.isArray(raw.members) ? raw.members.filter((item): item is string => typeof item === 'string') : undefined
+        return deps.apply?.({ dryRun: raw.dryRun === false ? false : raw.dryRun === true ? true : undefined, members })
+      },
+    })
+  }
+  if (deps.downgrade !== undefined) {
+    definitions.push({
+      name: 'sa_suite_downgrade',
+      description: 'Explicitly downgrade one member to an exact published version. Cross-major targets require allowMajor:true and the matching settings gate.',
+      parameters: {
+        member: { type: 'string', description: 'npm package name' },
+        version: { type: 'string', description: 'exact target version' },
+        allowMajor: { type: 'boolean', description: 'explicitly authorize crossing major versions' },
+      },
+      output: genericOutput,
+      execute: async (args: unknown) => {
+        if (deps.downgradeEnabled !== undefined && !deps.downgradeEnabled()) return { ok: false, refused: 'downgrade is disabled: turn on exposeDowngradeTool in the plugin settings' }
+        const raw = (args ?? {}) as { member?: unknown; version?: unknown; allowMajor?: unknown }
+        if (typeof raw.member !== 'string' || typeof raw.version !== 'string') return { ok: false, refused: 'member and version are required strings' }
+        return deps.downgrade?.({ member: raw.member, version: raw.version, allowMajor: raw.allowMajor === true })
+      },
+    })
+  }
+  if (deps.rollback !== undefined) {
+    definitions.push({
+      name: 'sa_suite_rollback',
+      description: 'Restore the latest or a named stack snapshot: reinstall recorded member versions through the host packageManager and restore the profile bundle list.',
+      parameters: { snapshotId: { type: 'string', description: 'optional snapshot id; default latest' } },
+      output: genericOutput,
+      execute: async (args: unknown) => {
+        if (deps.rollbackEnabled !== undefined && !deps.rollbackEnabled()) return { ok: false, refused: 'rollback is disabled: turn on exposeRollbackTool in the plugin settings' }
+        const raw = (args ?? {}) as { snapshotId?: unknown }
+        return deps.rollback?.({ snapshotId: typeof raw.snapshotId === 'string' ? raw.snapshotId : undefined })
+      },
+    })
+  }
+  if (deps.autoUpdate !== undefined) {
+    definitions.push({
+      name: 'sa_suite_auto_update',
+      description: 'View or update the stack auto-update policy (opt-in, interval, release age, idle window, dryRun). Does not itself install anything.',
+      parameters: { policy: { type: 'object', description: 'optional policy patch: allowAutoUpdate/checkIntervalMinutes/minimumReleaseAgeHours/idleWindowMinutes/dryRun' } },
+      output: genericOutput,
+      execute: async (args: unknown) => {
+        if (deps.autoUpdateEnabled !== undefined && !deps.autoUpdateEnabled()) return { ok: false, refused: 'auto-update policy editing is disabled: turn on exposeAutoUpdateTool' }
+        const raw = (args ?? {}) as { policy?: unknown }
+        const policy = typeof raw.policy === 'object' && raw.policy !== null && !Array.isArray(raw.policy) ? raw.policy as Record<string, unknown> : undefined
+        return deps.autoUpdate?.({ policy })
+      },
+    })
+  }
+
+  return definitions
 }
