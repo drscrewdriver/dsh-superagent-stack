@@ -6,7 +6,7 @@ runtime-dist-tag update plan, applies it through the host package manager, rolls
 snapshots, and can optionally run age-gated automatic updates. It is not an agent orchestrator
 and never modifies member plugin code.
 
-## Membership and baselines (0.2.1-0)
+## Membership and baselines (0.2.1-1)
 
 | Package | Role | Dependency ceiling | Channel resolved at runtime |
 | --- | --- | --- | --- |

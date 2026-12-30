@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## 0.2.1-1 - 2026-12-30
+
+- Fix real-host boot: `resolveConfig` now unwraps DSH >= 0.1.7 volatile live refs (`.get()`)
+  for scalars, arrays and dicts instead of spreading a ref; smoke on isolated 0.3.0-rc.4 found
+  the `members is not iterable` boot failure. Adds a live-ref regression test (130 tests).
+
 ## 0.2.1-0 - 2026-12-30
 
 - Stack evolution after the 0.2.0 first release: runtime per-package dist-tag resolution with

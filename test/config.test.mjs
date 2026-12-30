@@ -50,3 +50,20 @@ test('resolveConfig copies the member array instead of aliasing it', () => {
   first.members.push('y')
   assert.deepEqual(input.members, ['x'])
 })
+
+test('resolveConfig unwraps live volatile refs passed by DSH >= 0.1.7', () => {
+  const live = value => ({ get: () => value })
+  const resolved = resolveConfig(Object.fromEntries(Object.entries({
+    profileDir: live('/tmp/profile'), registry: live('npmmirror'), hostVersion: live('0.3.0-rc.4'),
+    members: live(['x']), exposePlanTool: live(false), exposeApplyTool: live(true),
+    perMemberChannel: live({ 'dsh-progress-union': 'next' }), dryRun: live(false),
+  })))
+  assert.equal(resolved.profileDir, '/tmp/profile')
+  assert.equal(resolved.registry, 'npmmirror')
+  assert.equal(resolved.hostVersion, '0.3.0-rc.4')
+  assert.deepEqual(resolved.members, ['x'])
+  assert.equal(resolved.exposePlanTool, false)
+  assert.equal(resolved.exposeApplyTool, true)
+  assert.deepEqual(resolved.perMemberChannel, { 'dsh-progress-union': 'next' })
+  assert.equal(resolved.dryRun, false)
+})

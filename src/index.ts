@@ -86,34 +86,61 @@ export function resolveConfig(raw: RawConfig | undefined): ResolvedConfig {
       if (!CONFIG_KEYS.has(key)) throw new Error(`unknown config key: ${key}`)
     }
   }
+  // DSH >= 0.1.7 passes each `.volatile()` leaf as a live ref with .get(); plain values keep
+  // working for unit tests and older hosts. Never spread/iterate the ref itself.
+  const unwrap = (value: unknown): unknown => {
+    if (value !== null && typeof value === 'object' && typeof (value as { get?: unknown }).get === 'function') {
+      try { return (value as { get: () => unknown }).get() } catch { return undefined }
+    }
+    return value
+  }
+  const read = (key: keyof RawConfig, fallback: unknown): unknown => {
+    if (raw === undefined) return fallback
+    const value = unwrap((raw as Record<string, unknown>)[key as string])
+    return value === undefined || value === null ? fallback : value
+  }
+  const array = (key: keyof RawConfig, fallback: string[]): string[] => {
+    const value = read(key, fallback)
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : fallback
+  }
+  const record = (key: keyof RawConfig): Record<string, string> => {
+    const value = read(key, {})
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+    const out: Record<string, string> = {}
+    for (const [name, item] of Object.entries(value as Record<string, unknown>)) {
+      const unwrapped = unwrap(item)
+      if (typeof unwrapped === 'string') out[name] = unwrapped
+    }
+    return out
+  }
   return {
-    profileDir: raw?.profileDir ?? '',
-    registry: raw?.registry ?? 'npm',
-    hostVersion: raw?.hostVersion ?? '',
-    registryUrl: raw?.registryUrl ?? '',
-    probeTimeoutMs: raw?.probeTimeoutMs ?? 8000,
-    cacheTtlMs: raw?.cacheTtlMs ?? 300_000,
-    members: [...(raw?.members ?? [])],
-    autoRepair: raw?.autoRepair ?? false,
-    includeGovernance: raw?.includeGovernance ?? false,
-    exposeStatusTool: raw?.exposeStatusTool ?? true,
-    exposeRepairTool: raw?.exposeRepairTool ?? false,
-    exposePlanTool: raw?.exposePlanTool ?? true,
-    exposeApplyTool: raw?.exposeApplyTool ?? false,
-    exposeDowngradeTool: raw?.exposeDowngradeTool ?? false,
-    exposeRollbackTool: raw?.exposeRollbackTool ?? false,
-    exposeAutoUpdateTool: raw?.exposeAutoUpdateTool ?? false,
-    installTimeoutMs: raw?.installTimeoutMs ?? 180_000,
-    allowAutoUpdate: raw?.allowAutoUpdate ?? false,
-    checkIntervalMinutes: raw?.checkIntervalMinutes ?? 1440,
-    minimumReleaseAgeHours: raw?.minimumReleaseAgeHours ?? 24,
-    idleWindowMinutes: raw?.idleWindowMinutes ?? 5,
-    dryRun: raw?.dryRun ?? true,
-    allowMajor: raw?.allowMajor ?? false,
-    perMemberChannel: { ...(raw?.perMemberChannel ?? {}) },
-    perMemberPin: { ...(raw?.perMemberPin ?? {}) },
-    requireIntegrity: raw?.requireIntegrity ?? true,
-    verifyProvenance: raw?.verifyProvenance ?? false,
+    profileDir: String(read('profileDir', '')),
+    registry: read('registry', 'npm') === 'npmmirror' ? 'npmmirror' : 'npm',
+    hostVersion: String(read('hostVersion', '')),
+    registryUrl: String(read('registryUrl', '')),
+    probeTimeoutMs: Number(read('probeTimeoutMs', 8000)),
+    cacheTtlMs: Number(read('cacheTtlMs', 300_000)),
+    members: array('members', []),
+    autoRepair: read('autoRepair', false) === true,
+    includeGovernance: read('includeGovernance', false) === true,
+    exposeStatusTool: read('exposeStatusTool', true) === true,
+    exposeRepairTool: read('exposeRepairTool', false) === true,
+    exposePlanTool: read('exposePlanTool', true) === true,
+    exposeApplyTool: read('exposeApplyTool', false) === true,
+    exposeDowngradeTool: read('exposeDowngradeTool', false) === true,
+    exposeRollbackTool: read('exposeRollbackTool', false) === true,
+    exposeAutoUpdateTool: read('exposeAutoUpdateTool', false) === true,
+    installTimeoutMs: Number(read('installTimeoutMs', 180_000)),
+    allowAutoUpdate: read('allowAutoUpdate', false) === true,
+    checkIntervalMinutes: Number(read('checkIntervalMinutes', 1440)),
+    minimumReleaseAgeHours: Number(read('minimumReleaseAgeHours', 24)),
+    idleWindowMinutes: Number(read('idleWindowMinutes', 5)),
+    dryRun: read('dryRun', true) === true,
+    allowMajor: read('allowMajor', false) === true,
+    perMemberChannel: record('perMemberChannel'),
+    perMemberPin: record('perMemberPin'),
+    requireIntegrity: read('requireIntegrity', true) === true,
+    verifyProvenance: read('verifyProvenance', false) === true,
   }
 }
 
