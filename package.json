@@ -1,6 +1,6 @@
 {
   "name": "@drscrewdriver/dsh-superagent-stack",
-  "version": "0.2.1-1",
+  "version": "0.2.1-2",
   "description": "Super agent suite manager for DeepSeek Harness: declares the self-hosted super agent plugin set as hard dependencies, reports installed / activated / up-to-date per member, and repairs gaps on request. No runtime orchestration.",
   "type": "module",
   "main": "lib/index.js",

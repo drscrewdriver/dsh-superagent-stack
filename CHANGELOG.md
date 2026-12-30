@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## 0.2.1-2 - 2026-12-30
+
+- Rollback drill on the isolated real host showed that a bundle-only rollback refused with
+  `DELEGATION_REQUIRED` when the host context supplied no package manager, even though no
+  package install was needed. `rollbackSnapshot`/the entry now require a host package manager
+  only when an installed version actually differs from the snapshot; restoring bundles alone
+  works without it and still reports `restartRequired`. Version-changing rollback remains
+  fail-closed. Verified by a new transaction regression (131 tests).
+
 ## 0.2.1-1 - 2026-12-30
 
 - Fix real-host boot: `resolveConfig` now unwraps DSH >= 0.1.7 volatile live refs (`.get()`)

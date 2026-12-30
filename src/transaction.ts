@@ -94,7 +94,16 @@ export async function rollbackSnapshot(
   const results: StepResult[] = []
   const wanted = Object.entries(snapshot.members).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
   if (wanted.length > 0 && deps.packageManager === undefined) {
-    return { ok: false, snapshotId, results: [{ action: 'rollback', member: '*', ok: false, code: 'DELEGATION_REQUIRED', detail: 'host packageManager is required for rollback' }], restartRequired: false, detail: 'host packageManager is required for rollback' }
+    // Bundle-only rollback needs no package manager. Fail closed only when an installed
+    // version actually differs from the snapshot and a real reinstall is required.
+    let needsInstall = false
+    for (const [member, version] of wanted) {
+      const current = await readInstalledVersion(deps.profileDir, member)
+      if (!current.installed || current.version !== version) { needsInstall = true; break }
+    }
+    if (needsInstall) {
+      return { ok: false, snapshotId, results: [{ action: 'rollback', member: '*', ok: false, code: 'DELEGATION_REQUIRED', detail: 'host packageManager is required for version rollback' }], restartRequired: false, detail: 'host packageManager is required for version rollback' }
+    }
   }
   let ok = true
   let restartRequired = false

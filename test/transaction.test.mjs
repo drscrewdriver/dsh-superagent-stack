@@ -213,6 +213,19 @@ test('rollback reinstalls snapshot versions and restores the persisted bundle li
   assert.deepEqual(JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')).dsh.profile.bundles, [PROGRESS, BOARD])
 })
 
+test('bundle-only rollback works without a packageManager when installed versions already match', async (t) => {
+  const dir = await makeProfile(t, { versions: { [PROGRESS]: '0.26.53' }, bundles: [PROGRESS, BOARD] })
+  const snapshot = await createSnapshot({ profileDir: dir, members: [PROGRESS], now: noNow, id: 'snap-bundles-only' })
+  await writeSnapshot(dir, snapshot)
+  const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))
+  manifest.dsh.profile.bundles = []
+  await writeFile(join(dir, 'package.json'), JSON.stringify(manifest, null, 2))
+  const outcome = await rollbackSnapshot({ profileDir: dir, runner: { async run() { throw new Error('must not spawn') } }, installTimeoutMs: 5000 }, 'snap-bundles-only')
+  assert.equal(outcome.ok, true)
+  assert.equal(outcome.restartRequired, true)
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')).dsh.profile.bundles, [PROGRESS, BOARD])
+})
+
 test('rollback of an idempotent snapshot makes no package call and reports missing snapshot', async (t) => {
   const dir = await makeProfile(t)
   const snapshot = await createSnapshot({ profileDir: dir, members: [PROGRESS], now: noNow, id: 'snap-same' })

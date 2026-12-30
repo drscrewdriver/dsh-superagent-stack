@@ -335,7 +335,6 @@ export function apply(ctx: Context, rawConfig?: RawConfig): void {
     try { facts = await resolveProfile() } catch (error) { return { ok: false, error: { code: 'PROFILE_UNAVAILABLE', message: (error as Error).message }, results: [] } }
     const snapshot = args.snapshotId === undefined ? await latestSnapshot(facts.dir) : await (await import('./snapshot.js')).readSnapshot(facts.dir, args.snapshotId)
     if (snapshot === undefined) return { ok: false, error: { code: 'NO_SNAPSHOT', message: 'no valid snapshot to restore' }, results: [] }
-    if (facts.packageManager === undefined) return { ok: false, error: { code: 'DELEGATION_REQUIRED', message: 'host packageManager is required for rollback' }, snapshotId: snapshot.id, results: [] }
     const outcome = await rollbackSnapshot(transactionDeps(facts), snapshot.id)
     await appendOperationLog(facts.dir, 'rollback', { snapshotId: snapshot.id, ok: outcome.ok, detail: redactText(outcome.detail) })
     return outcome
