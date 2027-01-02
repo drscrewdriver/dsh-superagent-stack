@@ -62,8 +62,9 @@ dsh plugin --profile <profile> add @drscrewdriver/dsh-superagent-stack
 完整性，stack 不创建竞争锁。没有宿主包管理器时包写入以 `DELEGATION_REQUIRED` 拒绝。
 
 阶段：**proof**（来源/integrity/provenance 预检）→ **storage**（在
-`.dsh-superagent-stack/snapshots` 原子记录各成员版本与 bundle 列表）→ **live**（有序步骤并
-从磁盘读回版本）。任何失败写入隔离日志（`.dsh-superagent-stack/transactions`）、从快照
+`$DSH_HOME/dsh-superagent-stack/<profile>/snapshots` 原子记录各成员版本与 bundle 列表）→ **live**（有序步骤并
+从磁盘读回版本）。任何失败写入隔离日志（`$DSH_HOME/dsh-superagent-stack/<profile>/transactions`）、从快照
+状态原先位于 `<profile>/.dsh-superagent-stack`，首次访问时原子迁到 `$DSH_HOME/dsh-superagent-stack/<profile>`（写入 `.migrated-from-legacy` 标记）；迁移无法完成时旧快照仍可只读回退。
 回滚，绝不谎报成功。读回区分 `DOWNGRADE_DETECTED`（低于操作前版本）与
 `RESOLVED_VERSION_MISMATCH`（低于请求目标）。隔离记录可由 `recoverQuarantined` 恢复。
 `file:`、`link:`、`workspace:`、本地路径与 URL 来源一律拒绝。
@@ -73,7 +74,7 @@ dsh plugin --profile <profile> add @drscrewdriver/dsh-superagent-stack
 默认关闭（opt-in）：关闭时没有定时器也没有请求。打开后启动 30 秒首查，随后按
 `checkIntervalMinutes`。必须静默 `idleWindowMinutes` 才运行，沿用发布龄/engines 门禁，且
 `dryRun` 默认 true。失败退避持久化：30m → 1h → 2h → 4h → 6h → 6h。只自动处理四个合格成员；
-状态在 `.dsh-superagent-stack/auto-update.json`，策略在 `auto-policy.json`，修改后重启调度器。
+状态在 `$DSH_HOME/dsh-superagent-stack/<profile>/auto-update.json`，策略在 `auto-policy.json`，修改后重启调度器。
 
 ## 市场只是可选只读线索
 

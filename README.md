@@ -71,9 +71,10 @@ does not create a competing lock. Without a host package manager, package writes
 `DELEGATION_REQUIRED`.
 
 Phases: **proof** (source/integrity/provenance preflight) → **storage** (atomic snapshot of each
-member version and bundle list under `.dsh-superagent-stack/snapshots`) → **live** (ordered
+member version and bundle list under `$DSH_HOME/dsh-superagent-stack/<profile>/snapshots`) → **live** (ordered
 steps and on-disk version read-back). Any failure writes a quarantine journal
-(`.dsh-superagent-stack/transactions`), restores from the snapshot, and never reports success.
+State used to live at `<profile>/.dsh-superagent-stack`; on first access it is atomically moved to `$DSH_HOME/dsh-superagent-stack/<profile>` (writing a `.migrated-from-legacy` marker). If the move cannot complete, legacy snapshots stay readable.
+(`$DSH_HOME/dsh-superagent-stack/<profile>/transactions`), restores from the snapshot, and never reports success.
 Read-back distinguishes `DOWNGRADE_DETECTED` (below pre-operation version) from
 `RESOLVED_VERSION_MISMATCH` (below requested target). Quarantined entries can be recovered
 through `recoverQuarantined`. Source forms `file:`, `link:`, `workspace:`, local paths and URLs
@@ -86,8 +87,8 @@ the first check runs 30s after start, then every `checkIntervalMinutes`. It runs
 `idleWindowMinutes` without activity, applies the same release-age/engine gates, and keeps
 `dryRun: true` by default. Failures persist exponential backoff: 30m → 1h → 2h → 4h → 6h → 6h.
 Only the four eligible stack members are auto-updated; state lives in
-`.dsh-superagent-stack/auto-update.json`. Policy changes via `sa_suite_auto_update` or the
-settings surface persist in `.dsh-superagent-stack/auto-policy.json` and restart the scheduler.
+`$DSH_HOME/dsh-superagent-stack/<profile>/auto-update.json`. Policy changes via `sa_suite_auto_update` or the
+settings surface persist in `$DSH_HOME/dsh-superagent-stack/<profile>/auto-policy.json` and restart the scheduler.
 
 ## Market is an optional read-only hint
 

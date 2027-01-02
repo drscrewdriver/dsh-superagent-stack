@@ -1,14 +1,17 @@
 /**
  * Change-point snapshots: installed versions per suite member plus the profile bundle list.
  *
- * Snapshots live inside the profile tree (`.dsh-superagent-stack/snapshots`) so the stack
- * never writes outside the profile. Writing is tmp+rename; an interrupted write leaves the
+ * Snapshots live under `$DSH_HOME/dsh-superagent-stack/<profile>/snapshots`. Legacy state
+ * under `<profile>/.dsh-superagent-stack` is migrated once on first access (read-only
+ * fallback remains when migration cannot complete). Writing is tmp+rename; an interrupted write leaves the
  * previous snapshots intact and never exposes a half-written JSON file under the final name.
  */
 import { randomUUID } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { readInstalledVersion, readProfileManifest } from './profile.js'
+import { resolveDshHome } from './home.js'
 
 export interface SuiteSnapshot {
   readonly schema: 1
@@ -28,9 +31,42 @@ export interface CreateSnapshotOptions {
 
 const STORE_DIRNAME = '.dsh-superagent-stack'
 
-/** State directory used by snapshots, transactions and logs inside one profile. */
-export function stateDir(profileDir: string): string {
+/** Legacy per-profile state directory, kept for one-time migration and read-only fallback. */
+export function legacyStateDir(profileDir: string): string {
   return join(profileDir, STORE_DIRNAME)
+}
+
+function migrateLegacyState(profileDir: string, target: string): void {
+  if (existsSync(target)) return
+  const legacy = legacyStateDir(profileDir)
+  if (!existsSync(legacy)) return
+  try {
+    mkdirSync(dirname(target), { recursive: true })
+    try {
+      renameSync(legacy, target)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error
+      const staging = `${target}.migrating-${process.pid}`
+      rmSync(staging, { recursive: true, force: true })
+      cpSync(legacy, staging, { recursive: true })
+      renameSync(staging, target)
+      rmSync(legacy, { recursive: true, force: true })
+    }
+    writeFileSync(join(target, '.migrated-from-legacy'), `${legacy}\n`, 'utf8')
+  } catch {
+    // Best effort: a failed move keeps the legacy tree readable and never blocks new writes.
+  }
+}
+
+/**
+ * State directory used by snapshots, transactions and logs for one profile.
+ * Lives under `$DSH_HOME/dsh-superagent-stack/<profile basename>`; the legacy
+ * in-profile directory is migrated atomically on first access.
+ */
+export function stateDir(profileDir: string): string {
+  const dir = join(resolveDshHome(), 'dsh-superagent-stack', basename(profileDir))
+  migrateLegacyState(profileDir, dir)
+  return dir
 }
 
 export function snapshotsDir(profileDir: string): string {
@@ -78,13 +114,7 @@ export async function writeSnapshot(profileDir: string, snapshot: SuiteSnapshot)
 }
 
 /** Read one snapshot by id. Returns undefined for missing or malformed files. */
-export async function readSnapshot(profileDir: string, id: string): Promise<SuiteSnapshot | undefined> {
-  let raw: unknown
-  try {
-    raw = JSON.parse(await readFile(join(snapshotsDir(profileDir), `${safeId(id)}.json`), 'utf8'))
-  } catch {
-    return undefined
-  }
+function parseSnapshot(raw: unknown): SuiteSnapshot | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
   const value = raw as Partial<SuiteSnapshot>
   if (value.schema !== 1 || typeof value.id !== 'string' || typeof value.createdAt !== 'string') return undefined
@@ -92,17 +122,35 @@ export async function readSnapshot(profileDir: string, id: string): Promise<Suit
   return value as SuiteSnapshot
 }
 
+async function readSnapshotFrom(dir: string, file: string): Promise<SuiteSnapshot | undefined> {
+  let raw: unknown
+  try {
+    raw = JSON.parse(await readFile(join(dir, file), 'utf8'))
+  } catch {
+    return undefined
+  }
+  return parseSnapshot(raw)
+}
+
+export async function readSnapshot(profileDir: string, id: string): Promise<SuiteSnapshot | undefined> {
+  const file = `${safeId(id)}.json`
+  return (await readSnapshotFrom(snapshotsDir(profileDir), file))
+    ?? (await readSnapshotFrom(join(legacyStateDir(profileDir), 'snapshots'), file))
+}
+
 /** List snapshots oldest → newest. Malformed files are skipped, never guessed at. */
 export async function listSnapshots(profileDir: string): Promise<SuiteSnapshot[]> {
-  let entries: string[]
-  try {
-    entries = (await readdir(snapshotsDir(profileDir))).filter(name => name.endsWith('.json'))
-  } catch {
-    return []
+  const primary = snapshotsDir(profileDir)
+  const legacy = join(legacyStateDir(profileDir), 'snapshots')
+  const entries = new Set<string>()
+  for (const dir of [primary, legacy]) {
+    try {
+      for (const name of await readdir(dir)) if (name.endsWith('.json')) entries.add(name)
+    } catch { /* missing directory: nothing to list */ }
   }
   const snapshots: SuiteSnapshot[] = []
   for (const entry of entries) {
-    const snapshot = await readSnapshot(profileDir, entry.slice(0, -'.json'.length))
+    const snapshot = (await readSnapshotFrom(primary, entry)) ?? (await readSnapshotFrom(legacy, entry))
     if (snapshot !== undefined) snapshots.push(snapshot)
   }
   snapshots.sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))

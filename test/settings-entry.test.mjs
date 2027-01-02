@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
+import { stateDir } from '../lib/snapshot.js'
 
 const MEMBERS = ['dsh-im-union', 'dsh-union-taskboard', 'dsh-brief-sidebar', 'dsh-progress-union']
 const BASE = { 'dsh-im-union': '0.6.65', 'dsh-union-taskboard': '0.16.4', 'dsh-brief-sidebar': '0.9.90', 'dsh-progress-union': '0.26.53' }
@@ -90,7 +91,7 @@ test('settings card routes hot-apply overrides and persist auto policy inside th
   body = (await call(statusRoute, 'GET')).json()
   assert.equal(body.overrides.perMemberChannel['dsh-progress-union'], 'next')
   assert.equal(body.report.members.find(member => member.name === 'dsh-progress-union').latest, '0.26.55')
-  const saved = JSON.parse(await readFile(join(dir, '.dsh-superagent-stack', 'overrides.json'), 'utf8'))
+  const saved = JSON.parse(await readFile(join(stateDir(dir), 'overrides.json'), 'utf8'))
   assert.equal(saved.overrides.perMemberChannel['dsh-progress-union'], 'next')
 
   // pin acts as a ceiling in the next planner call (hot, same process)
@@ -117,7 +118,7 @@ test('settings card routes hot-apply overrides and persist auto policy inside th
   body = (await call(statusRoute, 'GET')).json()
   assert.equal(body.autoUpdate.policy.allowAutoUpdate, true)
   assert.equal(body.autoUpdate.policy.checkIntervalMinutes, 15)
-  const policyFile = JSON.parse(await readFile(join(dir, '.dsh-superagent-stack', 'auto-policy.json'), 'utf8'))
+  const policyFile = JSON.parse(await readFile(join(stateDir(dir), 'auto-policy.json'), 'utf8'))
   assert.equal(policyFile.policy.dryRun, false)
   response = await call(autoRoute, 'POST', { policy: { allowAutoUpdate: false } })
   assert.equal(response.status, 200)

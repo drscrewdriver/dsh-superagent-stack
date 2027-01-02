@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { AutoUpdateScheduler, INITIAL_DELAY_MS, MAX_BACKOFF_FAILURES, backoffMs, defaultAutoUpdateState, autoUpdateStatePath, loadAutoUpdateState } from '../lib/autoUpdate.js'
 
 async function tmp(t) {
@@ -89,7 +89,7 @@ test('malformed persisted state falls back to clean state', async (t) => {
   const dir = await tmp(t)
   const path = autoUpdateStatePath(dir)
   const { mkdir } = await import('node:fs/promises')
-  await mkdir(join(dir, '.dsh-superagent-stack'), { recursive: true })
+  await mkdir(dirname(path), { recursive: true })
   await (await import('node:fs/promises')).writeFile(path, '{bad')
   assert.deepEqual(await loadAutoUpdateState(dir), defaultAutoUpdateState())
 })

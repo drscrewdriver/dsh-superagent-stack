@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## 0.2.1-3 - 2027-01-02
+
+- Move owned state from `<profile>/.dsh-superagent-stack` to `$DSH_HOME/dsh-superagent-stack/<profile basename>` (non-empty trimmed DSH_HOME wins, else `~/.dsh`). First access migrates the legacy tree atomically (rename; EXDEV copies to `.migrating-*` + rename) and writes `.migrated-from-legacy`; legacy snapshots stay readable when migration cannot complete. Adds `test/datadir.test.mjs`; the suite runs with a per-process temporary DSH_HOME (`--import ./test/setup-env.mjs`). 134 tests pass.
+- Declare `dsh.dataDirs` v3 area `superagent-stack-state` (root dshHome, path dsh-superagent-stack, role config, credential/log excludes).
+
+
 ## 0.2.1-2 - 2026-12-30
 
 - Rollback drill on the isolated real host showed that a bundle-only rollback refused with
